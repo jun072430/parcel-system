@@ -1,0 +1,17 @@
+name = "community-parcel"
+main = "src/worker.js"
+compatibility_date = "2026-12-16"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "community-parcel"
+database_id = "80c1f540-de66-48db-9a8d-ba3f73072ab8"
+
+[vars]
+COMMUNITY_NAME = "社區包裹管理"
+TOKEN_TTL_SECONDS = "43200"
