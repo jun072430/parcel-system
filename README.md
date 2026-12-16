@@ -28,7 +28,7 @@ public/manifest.webmanifest
 
 ## 安全與資料注意事項
 
-- 密碼使用 PBKDF2-HMAC-SHA256（310,000 iterations、每筆隨機 salt）衍生雜湊，儲存在 `password_hash`；不使用明文或可逆加密。
+- 密碼使用 PBKDF2-HMAC-SHA256（100,000 iterations、每筆隨機 salt）衍生雜湊，儲存在 `password_hash`；不使用明文或可逆加密。
 - API 使用 HMAC-SHA256 簽章 Bearer token 與角色檢查；帳號審核狀態每次請求均重新查詢 D1。
 - 請使用 HTTPS 正式網域；前端 CDN 僅供 Tailwind CSS 與 QRCode.js 靜態程式庫載入，業務資料只經同源 Worker API 傳輸。
 - 初始管理員通過初始化精靈建立後，初始化 API 會拒絕再次建立最高管理員。設定授權碼以明文存於 D1，請限制 D1 管理權限並使用高熵授權碼。

@@ -1,4 +1,6 @@
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
+const PBKDF2_ITERATIONS = 100000;
+const PBKDF2_MAX_ITERATIONS = 100000;
 const UUID = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { ...JSON_HEADERS, ...headers } });
@@ -6,15 +8,19 @@ class HttpError extends Error { constructor(status, message) { super(message); t
 const fail = (status, message) => { throw new HttpError(status, message); };
 const clean = value => String(value ?? '').trim();
 const safeUser = u => u && ({ id:u.id,username:u.username,role:u.role,name:u.name,phone:u.phone,unit:u.unit,status:u.status,is_head:!!u.is_head,created_at:u.created_at });
-async function hashPassword(password, salt = crypto.getRandomValues(new Uint8Array(16))) {
+async function hashPassword(password, salt = crypto.getRandomValues(new Uint8Array(16)), iterations = PBKDF2_ITERATIONS) {
+  if (!Number.isSafeInteger(iterations) || iterations < 1 || iterations > PBKDF2_MAX_ITERATIONS) {
+    throw new Error(`PBKDF2 iteration count is outside the supported range (1-${PBKDF2_MAX_ITERATIONS}).`);
+  }
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name:'PBKDF2', salt, iterations:310000, hash:'SHA-256' }, key, 256);
-  return `pbkdf2-sha256$310000$${b64url(salt)}$${b64url(new Uint8Array(bits))}`;
+  const bits = await crypto.subtle.deriveBits({ name:'PBKDF2', salt, iterations, hash:'SHA-256' }, key, 256);
+  return `pbkdf2-sha256$${iterations}$${b64url(salt)}$${b64url(new Uint8Array(bits))}`;
 }
 async function verifyPassword(password, encoded) {
   const [kind, rounds, salt, expected] = String(encoded).split('$');
-  if (kind !== 'pbkdf2-sha256' || !rounds || !salt || !expected) return false;
-  const actual = await hashPassword(password, fromB64url(salt));
+  const iterations = Number(rounds);
+  if (kind !== 'pbkdf2-sha256' || !Number.isSafeInteger(iterations) || iterations < 1 || iterations > PBKDF2_MAX_ITERATIONS || !salt || !expected) return false;
+  const actual = await hashPassword(password, fromB64url(salt), iterations);
   return constantTime(actual.split('$')[3], expected);
 }
 function b64url(bytes) { return btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,''); }
