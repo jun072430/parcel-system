@@ -115,5 +115,21 @@ async function handler(request,env){const url=new URL(request.url),path=url.path
   return json({error:'找不到 API 路由'},404);
 }
 async function adminDashboard(env,user){const [users,households,s,tickets,logs]=await Promise.all([env.DB.prepare("SELECT id,username,role,name,phone,unit,status,is_head,created_at FROM users ORDER BY created_at DESC").all(),env.DB.prepare("SELECT h.unit,h.max_members,h.head_user_id,(SELECT COUNT(*) FROM users u WHERE u.unit=h.unit AND u.status='approved') approved_count,(SELECT COUNT(*) FROM users u WHERE u.unit=h.unit AND u.status='pending') pending_count FROM households h ORDER BY h.unit").all(),settings(env),env.DB.prepare('SELECT t.*,u.name AS user_name FROM help_tickets t LEFT JOIN users u ON u.id=t.user_id ORDER BY t.created_at DESC').all(),env.DB.prepare('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 300').all()]);return json({user:safeUser(user),users:users.results,households:households.results,settings:{community_name:s.community_name,default_quota:s.default_quota,admin_key:s.admin_key,guard_key:s.guard_key,resident_pass:s.resident_pass},tickets:tickets.results,audit:logs.results});}
-export default { async fetch(request,env){try{if(!env.DB) return json({error:'D1 binding DB 未設定'},503);if(new URL(request.url).pathname.startsWith('/api/')){if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{'access-control-allow-origin':new URL(request.url).origin,'access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'GET,POST,PATCH,OPTIONS'}});if(!env.JWT_SECRET||env.JWT_SECRET.length<32)return json({error:'請設定至少 32 字元的 JWT_SECRET secret'},503);return await handler(request,env)}return env.ASSETS.fetch(request)}catch(e){if(e instanceof HttpError)return json({error:e.message},e.status);console.error('request failed',e);return json({error:'伺服器處理失敗'},500)}}};
+export default { async fetch(request,env){
+  const path=new URL(request.url).pathname;
+  try {
+    if(path.startsWith('/api/')){
+      if(!env.DB)return json({error:'D1 綁定 DB 不存在，請檢查 wrangler.toml 的 D1 database binding。'},503);
+      if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{'access-control-allow-origin':new URL(request.url).origin,'access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'GET,POST,PATCH,OPTIONS'}});
+      if(!env.JWT_SECRET||env.JWT_SECRET.length<32)return json({error:'請設定至少 32 字元的 JWT_SECRET secret。'},503);
+      return await handler(request,env);
+    }
+    if(!env.ASSETS||typeof env.ASSETS.fetch!=='function')return json({error:'靜態資產綁定 ASSETS 不存在，請確認 wrangler.toml 的 [assets].binding 設定。'},503);
+    return await env.ASSETS.fetch(request);
+  } catch(error) {
+    if(error instanceof HttpError)return json({error:error.message},error.status);
+    console.error('request failed',error);
+    return json({error:path.startsWith('/api/')?`API 處理失敗：${error?.message||String(error)}`:`靜態資產讀取失敗：${error?.message||String(error)}`},500);
+  }
+}};
 
