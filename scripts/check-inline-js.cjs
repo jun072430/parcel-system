@@ -4,6 +4,7 @@ const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
+const worker = fs.readFileSync(path.join(root, 'src', 'worker.js'), 'utf8');
 const blocks = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)]
   .map(match => match[1])
   .filter(source => source.trim());
@@ -32,9 +33,25 @@ if (missingHandlers.length) {
   throw new Error(`Inline handlers reference functions not exported on window: ${[...new Set(missingHandlers)].join(', ')}`);
 }
 
+const initializerValidator = worker.match(/if\(!(.+?)\.test\(username\)\) return json\(\{error:'管理員登入帳號/);
+if (!initializerValidator) throw new Error('Worker initializer email validator was not found');
+const validatorText = initializerValidator[1];
+const validator = new RegExp(validatorText.slice(validatorText.indexOf('/') + 1, validatorText.lastIndexOf('/')));
+if (!validator.test('jim072430@gmail.com')) throw new Error('Worker initializer email validator rejected a valid Gmail address');
+if (!jsCode.includes("username:v('username').trim()") || !worker.includes('required(data.username')) {
+  throw new Error('Initializer username field does not match between frontend and Worker');
+}
+if (!jsCode.includes("username:document.getElementById('username').value.trim()")
+  || !worker.includes("required(d.username,'帳號'")
+  || !jsCode.includes("username:document.getElementById('ruser').value.trim()")
+  || !worker.includes("required(d.username,'登入帳號'")) {
+  throw new Error('Login or registration username field does not match between frontend and Worker');
+}
+
 console.log(`Inline JS syntax OK (${blocks.length} block(s), ${jsCode.length} chars).`);
 console.log(`Window exports verified in the same IIFE closure: ${exported.length}.`);
 console.log('Inline event handler names verified.');
+console.log('Init, login, and registration username contracts verified.');
 
 async function smokeStartup() {
   const rootElement = { innerHTML: '' };
